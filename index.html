@@ -1,0 +1,154 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Drone Controls</title>
+<style>
+:root {
+    --bg:#0d1117;
+    --card:#161b22;
+    --accent:#06b6d4;
+    --muted:#94a3b8;
+    --danger:#ef4444;
+}
+body {
+    margin:0;
+    font-family:system-ui,-apple-system,Segoe UI,Roboto,"Helvetica Neue",Arial;
+    background:var(--bg);
+    color:#e6eef6;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    height:100vh;
+}
+.card {
+    width:360px;
+    max-width:95vw;
+    background:var(--card);
+    border-radius:12px;
+    padding:16px;
+    box-shadow:0 6px 18px rgba(0,0,0,.6);
+}
+h1 { font-size:18px; margin:0 0 8px; }
+.row { display:flex; gap:8px; margin:8px 0; }
+button {
+    flex:1; padding:12px; border-radius:10px; border:0;
+    background:#0b1220; color:#e6eef6; font-weight:600;
+    box-shadow:inset 0 -2px 0 rgba(0,0,0,.25);
+    touch-action:manipulation;
+}
+.btn-action { background:linear-gradient(180deg,var(--accent),#0288a6); color:#021214; }
+.btn-stop { background:var(--danger); color:#fff; }
+.status { font-size:13px; color:var(--muted); margin:6px 0; }
+label { display:block; font-size:13px; color:var(--muted); margin-top:8px; }
+input[type="range"] { width:100%; }
+.small { font-size:13px; color:var(--muted); }
+footer { font-size:12px; color:var(--muted); margin-top:12px; text-align:center; }
+</style>
+</head>
+<body>
+<div class="card">
+    <h1>Horizontal Motor — Controls</h1>
+
+    <div class="status" id="status">
+        Status: <strong id="stat">disconnected</strong>
+    </div>
+
+    <div style="display:flex;gap:8px;">
+        <button id="connect">Connect WS</button>
+        <button id="disconnect" disabled>Disconnect</button>
+        <button id="stop" class="btn-stop">STOP</button>
+    </div>
+
+    <div style="margin-top:10px">
+        <div class="row">
+            <button id="left">Left ◀</button>
+            <button id="right">Right ▶</button>
+        </div>
+    </div>
+
+    <label>Speed <span id="spval" class="small">0.63</span></label>
+    <input id="speed" type="range" min="0" max="255" value="160" />
+
+    <footer>
+        WebSocket: <span id="wsinfo">not connected</span>
+    </footer>
+</div>
+
+<script>
+const proto = location.protocol === "https:" ? "wss" : "ws";
+const WS_URL = `${proto}://${location.host}/ws`;
+
+const statEl = document.getElementById("stat");
+const wsinfo = document.getElementById("wsinfo");
+const connectBtn = document.getElementById("connect");
+const disconnectBtn = document.getElementById("disconnect");
+const stopBtn = document.getElementById("stop");
+const leftBtn = document.getElementById("left");
+const rightBtn = document.getElementById("right");
+const speedSlider = document.getElementById("speed");
+const spval = document.getElementById("spval");
+
+let ws = null;
+let heartbeat = null;
+
+function setStatus(t){ statEl.textContent = t; }
+function speedFraction(){ return parseInt(speedSlider.value)/255; }
+
+// Connect WebSocket
+function connectWS(){
+    ws = new WebSocket(WS_URL);
+    setStatus("connecting...");
+
+    ws.onopen = () => {
+        setStatus("connected");
+        wsinfo.textContent = "connected";
+        connectBtn.disabled = true;
+        disconnectBtn.disabled = false;
+
+        heartbeat = setInterval(() => {
+            ws.send(JSON.stringify({ping: 1}));
+        }, 3000);
+    };
+
+    ws.onclose = () => {
+        setStatus("disconnected");
+        wsinfo.textContent = "closed";
+        connectBtn.disabled = false;
+        disconnectBtn.disabled = true;
+        clearInterval(heartbeat);
+        ws = null;
+    };
+
+    ws.onerror = () => setStatus("ws error");
+
+    ws.onmessage = ev => {};
+}
+
+function disconnectWS(){ if(ws) ws.close(); }
+
+// Send motor command
+function sendMotors(obj){
+    if(ws && ws.readyState === 1){
+        ws.send(JSON.stringify(obj));
+        setStatus("command sent");
+    }
+}
+
+// Button behaviors
+connectBtn.onclick = connectWS;
+disconnectBtn.onclick = disconnectWS;
+
+spval.textContent = speedFraction().toFixed(2);
+speedSlider.oninput = () => {
+    spval.textContent = speedFraction().toFixed(2);
+};
+
+leftBtn.onmousedown = () => sendMotors({left: -speedFraction(), right: speedFraction()});
+rightBtn.onmousedown = () => sendMotors({left: speedFraction(), right: -speedFraction()});
+
+stopBtn.onclick = () => sendMotors({left: 0, right: 0});
+</script>
+</body>
+</html>
